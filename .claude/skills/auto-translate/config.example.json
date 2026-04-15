@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "user_language": "Chinese",
+  "ai_language": "English",
+  "user_language_code": "zh",
+  "ai_language_code": "en",
+  "provider": "anthropic",
+  "providers": {
+    "anthropic": {
+      "api_key": "",
+      "model": "claude-haiku-4-5-20251001",
+      "note": "Claude Haiku, fast and accurate"
+    },
+    "openai": {
+      "api_key": "",
+      "model": "gpt-4o-mini",
+      "note": "OpenAI GPT-4o Mini, cost-effective"
+    },
+    "deepl": {
+      "api_key": "",
+      "note": "DeepL, best for European languages, free tier available"
+    },
+    "google": {
+      "api_key": "",
+      "note": "Google Cloud Translation, wide language support"
+    },
+    "baidu": {
+      "app_id": "",
+      "secret_key": "",
+      "note": "Baidu Translate, best for Chinese↔other languages, free tier available"
+    }
+  }
+}

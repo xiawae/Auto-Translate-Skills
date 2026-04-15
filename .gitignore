@@ -1,0 +1,8 @@
+# Personal config with API keys - never commit this
+.claude/skills/auto-translate/config.json
+
+# Local credential files
+mybaidu.com
+
+# macOS
+.DS_Store
