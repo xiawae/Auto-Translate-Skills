@@ -1,8 +1,13 @@
 # Personal config with API keys - never commit this
 .claude/skills/auto-translate/config.json
+config.json
 
 # Local credential files
 mybaidu.com
+
+# Python bytecode (generated when hooks run)
+__pycache__/
+*.pyc
 
 # macOS
 .DS_Store

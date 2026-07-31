@@ -14,6 +14,18 @@ You read (Chinese)       ←── Claude responds in your language ←───
 
 The translation happens via a `UserPromptSubmit` hook before Claude sees your message. Claude then responds in your configured language automatically.
 
+### Bilingual display mode
+
+With `/auto-translate mode bilingual`, Claude instead responds in English (usually higher quality), and a `MessageDisplay` hook translates the finished response back into your language, showing **both** below each other:
+
+```
+You type (e.g. Georgian) ──→ [Hook] translates to English ──→ Claude processes
+                                                                      │
+You read English + Georgian ←── [Hook] appends translation ←── Claude responds in English
+```
+
+The back-translation is display-only: the session transcript and Claude's own context keep the English original. Switch back with `/auto-translate mode native`.
+
 ## Requirements
 
 - [Claude Code](https://claude.ai/code) installed
@@ -69,10 +81,18 @@ Run these commands inside Claude Code after installation:
 
 ```
 /auto-translate lang Japanese English
+/auto-translate lang Georgian English
 /auto-translate lang French   English
 ```
 
-### 4. View current settings
+### 4. Display mode (default: native)
+
+```
+/auto-translate mode bilingual   ← English response + translation below it
+/auto-translate mode native      ← Claude responds directly in your language
+```
+
+### 5. View current settings
 
 ```
 /auto-translate
@@ -92,9 +112,12 @@ Run these commands inside Claude Code after installation:
 | CJK | Chinese, Japanese, Korean | ✓ Supported |
 | Cyrillic | Russian, Ukrainian, etc. | ✓ Supported |
 | Arabic | Arabic, Persian, etc. | ✓ Supported |
+| Georgian | Georgian | ✓ Supported |
 | Latin | French, German, Spanish, Italian, Portuguese, etc. | ✗ Not supported |
 
 > **Note:** Latin-script languages (French, German, Spanish, etc.) share the same alphabet as English, so the hook cannot automatically detect them. Users of these languages can communicate with Claude in English directly.
+
+> **Georgian:** DeepL and Baidu do not support Georgian. Use `anthropic`, `openai`, or `google` as the provider (`/auto-translate provider google`).
 
 ## Troubleshooting
 
@@ -136,7 +159,8 @@ Trans-Sklls/
     └── skills/
         └── auto-translate/
             ├── SKILL.md                    # /auto-translate command definition
-            ├── hook.py                     # Translation hook (core logic)
+            ├── hook.py                     # Input translation hook (UserPromptSubmit)
+            ├── display_hook.py             # Bilingual response translation (MessageDisplay)
             └── config.example.json         # Config template
 ```
 

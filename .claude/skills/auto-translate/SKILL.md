@@ -1,7 +1,7 @@
 ---
 name: auto-translate
 description: Manage auto-translation settings for Claude Code. Configure translation provider, API keys, and languages. Use /auto-translate to view status or manage settings.
-argument-hint: [status|on|off|provider|key|lang]
+argument-hint: [status|on|off|provider|key|lang|mode]
 disable-model-invocation: true
 allowed-tools: Read Write
 ---
@@ -19,6 +19,7 @@ Show a formatted status table:
 - Enabled: yes/no
 - Current provider (with a ✓ mark)
 - User language → AI language
+- Display mode: `native` or `bilingual`
 - For each provider: show name, note, and whether API key is configured (show ✓ or ✗, never show the actual key)
 
 Example output:
@@ -27,6 +28,7 @@ Auto-Translate Status
 ─────────────────────────────────────
 Enabled:   ✓ yes
 Languages: Chinese → English
+Mode:      native
 Provider:  anthropic ✓ (active)
 
 Providers:
@@ -87,7 +89,23 @@ Update language settings.
 - Also infer and update language codes:
   Chinese→zh, English→en, Japanese→ja, Korean→ko,
   French→fr, German→de, Spanish→es, Italian→it,
-  Portuguese→pt, Russian→ru
+  Portuguese→pt, Russian→ru, Georgian→ka
+- Save and confirm
+- If the user language is Georgian, warn when the active provider is
+  `deepl` or `baidu` (neither supports Georgian; recommend `anthropic`,
+  `openai`, or `google`)
+
+---
+
+### `/auto-translate mode`
+Show the current display mode.
+
+### `/auto-translate mode <native|bilingual>`
+Update the `display_mode` field in config.
+- `native`: Claude responds directly in the user language (default)
+- `bilingual`: Claude responds in the AI language (English); the MessageDisplay
+  hook then appends a translation in the user language below the response,
+  so both languages are shown
 - Save and confirm
 
 ---
@@ -109,6 +127,7 @@ Update the model used by a provider (applies to anthropic and openai only).
   "ai_language": "English",
   "user_language_code": "zh",
   "ai_language_code": "en",
+  "display_mode": "native",
   "provider": "anthropic",
   "providers": {
     "anthropic": { "api_key": "", "model": "claude-haiku-4-5-20251001", "note": "..." },

@@ -34,8 +34,9 @@ else
     echo "✓ config.json already exists (skipped)"
 fi
 
-# 4. Register hook in ~/.claude/settings.json
+# 4. Register hooks in ~/.claude/settings.json
 HOOK_CMD="python3 $SKILL_DEST/hook.py"
+DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
 
 python3 - <<EOF
 import json, os, sys
@@ -49,27 +50,31 @@ if os.path.exists(settings_path):
 else:
     settings = {}
 
-# Build hook entry
-hook_entry = {
+hooks = settings.setdefault("hooks", {})
+
+def register(event, entry, cmd):
+    existing = hooks.setdefault(event, [])
+    already_registered = any(
+        any(h.get("command") == cmd for h in e.get("hooks", []))
+        for e in existing
+    )
+    if not already_registered:
+        existing.append(entry)
+        print(f"✓ {event} hook registered in settings.json")
+    else:
+        print(f"✓ {event} hook already registered (skipped)")
+
+# UserPromptSubmit: translate user input
+register("UserPromptSubmit", {
     "matcher": "",
     "hooks": [{"type": "command", "command": "$HOOK_CMD"}]
-}
+}, "$HOOK_CMD")
 
-# Add/update UserPromptSubmit hook
-hooks = settings.setdefault("hooks", {})
-existing = hooks.setdefault("UserPromptSubmit", [])
-
-# Check if hook already registered
-already_registered = any(
-    any(h.get("command") == "$HOOK_CMD" for h in e.get("hooks", []))
-    for e in existing
-)
-
-if not already_registered:
-    existing.append(hook_entry)
-    print("✓ Hook registered in settings.json")
-else:
-    print("✓ Hook already registered (skipped)")
+# MessageDisplay: bilingual back-translation of responses.
+# Default timeout for this event is 10s; translation API calls need more.
+register("MessageDisplay", {
+    "hooks": [{"type": "command", "command": "$DISPLAY_HOOK_CMD", "timeout": 30}]
+}, "$DISPLAY_HOOK_CMD")
 
 with open(settings_path, "w") as f:
     json.dump(settings, f, indent=2)

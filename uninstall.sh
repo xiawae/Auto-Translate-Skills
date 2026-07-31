@@ -7,6 +7,7 @@ SETTINGS="$HOME/.claude/settings.json"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_SRC="$SCRIPT_DIR/.claude/skills/auto-translate"
 HOOK_CMD="python3 $SKILL_DEST/hook.py"
+DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
 
 echo "=== Auto-Translate Skill Uninstaller ==="
 echo ""
@@ -19,7 +20,7 @@ else
     echo "  No symlink found at $SKILL_DEST"
 fi
 
-# 2. Remove hook from settings.json
+# 2. Remove hooks from settings.json
 python3 - <<EOF
 import json, os
 
@@ -32,22 +33,27 @@ with open(settings_path) as f:
     settings = json.load(f)
 
 hooks = settings.get("hooks", {})
-existing = hooks.get("UserPromptSubmit", [])
-filtered = [
-    e for e in existing
-    if not any(h.get("command") == "$HOOK_CMD" for h in e.get("hooks", []))
-]
+changed = False
 
-if len(filtered) < len(existing):
-    hooks["UserPromptSubmit"] = filtered
-    if not filtered:
-        del hooks["UserPromptSubmit"]
+for event, cmd in [("UserPromptSubmit", "$HOOK_CMD"), ("MessageDisplay", "$DISPLAY_HOOK_CMD")]:
+    existing = hooks.get(event, [])
+    filtered = [
+        e for e in existing
+        if not any(h.get("command") == cmd for h in e.get("hooks", []))
+    ]
+    if len(filtered) < len(existing):
+        hooks[event] = filtered
+        if not filtered:
+            del hooks[event]
+        changed = True
+        print(f"✓ {event} hook removed from settings.json")
+    else:
+        print(f"  {event} hook not found in settings.json, skipping.")
+
+if changed:
     with open(settings_path, "w") as f:
         json.dump(settings, f, indent=2)
         f.write("\n")
-    print("✓ Hook removed from settings.json")
-else:
-    print("  Hook not found in settings.json, skipping.")
 EOF
 
 echo ""

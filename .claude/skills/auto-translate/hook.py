@@ -122,6 +122,9 @@ def translate_deepl(text, source_lang, target_lang, config):
     if not api_key:
         return None, "No DeepL API key configured"
 
+    if "Georgian" in (source_lang, target_lang):
+        return None, "DeepL does not support Georgian; use anthropic, openai, or google"
+
     # DeepL language code mapping
     lang_code_map = {
         "Chinese": "ZH",
@@ -179,6 +182,7 @@ def translate_google(text, source_lang, target_lang, config):
         "Italian": "it",
         "Portuguese": "pt",
         "Russian": "ru",
+        "Georgian": "ka",
     }
     source_code = lang_code_map.get(source_lang, source_lang.lower()[:2])
     target_code = lang_code_map.get(target_lang, target_lang.lower()[:2])
@@ -203,6 +207,9 @@ def translate_baidu(text, source_lang, target_lang, config):
 
     if not app_id or not secret_key:
         return None, "No Baidu app_id or secret_key configured"
+
+    if "Georgian" in (source_lang, target_lang):
+        return None, "Baidu does not support Georgian; use anthropic, openai, or google"
 
     lang_map = {
         "Chinese": "zh", "English": "en", "Japanese": "jp",
@@ -261,12 +268,19 @@ def contains_cjk(text):
     return bool(re.search(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", text))
 
 
+def contains_georgian(text):
+    # Mkhedruli + Asomtavruli (U+10A0-U+10FF), Mtavruli (U+1C90-U+1CBF),
+    # Nuskhuri / Georgian Supplement (U+2D00-U+2D2F)
+    return bool(re.search(r"[\u10a0-\u10ff\u1c90-\u1cbf\u2d00-\u2d2f]", text))
+
+
 def needs_translation(text, ai_lang_code):
     """Check if text contains non-Latin script that needs translation."""
     has_cjk = contains_cjk(text)
     has_cyrillic = bool(re.search(r"[\u0400-\u04ff]", text))
     has_arabic = bool(re.search(r"[\u0600-\u06ff]", text))
-    non_latin = has_cjk or has_cyrillic or has_arabic
+    has_georgian = contains_georgian(text)
+    non_latin = has_cjk or has_cyrillic or has_arabic or has_georgian
 
     if ai_lang_code == "en":
         ascii_letters = sum(1 for c in text if c.isascii() and c.isalpha())
@@ -300,13 +314,25 @@ def main():
     user_lang = config.get("user_language", "Chinese")
     ai_lang = config.get("ai_language", "English")
     ai_lang_code = config.get("ai_language_code", "en")
+    # "native": model responds in user_lang (default).
+    # "bilingual": model responds in ai_lang; the MessageDisplay hook appends
+    # a user_lang translation below the response.
+    display_mode = config.get("display_mode", "native")
+
+    if display_mode == "bilingual":
+        language_instruction = (
+            f"[Language setting: Please always respond in {ai_lang}. "
+            f"Your response will be translated to {user_lang} automatically.]"
+        )
+    else:
+        language_instruction = f"[Language setting: Please always respond in {user_lang}.]"
 
     if not needs_translation(user_message, ai_lang_code):
         log("[HOOK] No translation needed.")
         output = {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
-                "additionalContext": f"[Language setting: Please always respond in {user_lang}.]",
+                "additionalContext": language_instruction,
             }
         }
         print(json.dumps(output))
@@ -317,26 +343,46 @@ def main():
     if translated:
         log(f"[HOOK] Translation succeeded: {repr(translated[:60])}")
         provider = config.get("provider", "anthropic")
-        preview = translated[:80] + ("..." if len(translated) > 80 else "")
-        output = {
-            "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": (
-                    f"[Auto-translate ({provider}): {user_lang}→{ai_lang}]\n"
-                    f"English translation of user's message:\n---\n{translated}\n---\n"
-                    f"Instructions:\n"
-                    f"1. Process the English translation above as the actual request.\n"
-                    f"2. Start your response with: `> 🌐 Translated: {preview}`\n"
-                    f"3. Then respond fully in {user_lang}."
-                ),
+        if display_mode == "bilingual":
+            output = {
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": (
+                        f"[Auto-translate ({provider}): {user_lang}→{ai_lang}]\n"
+                        f"{ai_lang} translation of user's message:\n---\n{translated}\n---\n"
+                        f"Instructions:\n"
+                        f"1. Process the {ai_lang} translation above as the actual request.\n"
+                        f"2. Respond fully in {ai_lang}. Your response will be "
+                        f"translated to {user_lang} automatically."
+                    ),
+                }
             }
-        }
+        else:
+            preview = translated[:80] + ("..." if len(translated) > 80 else "")
+            output = {
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": (
+                        f"[Auto-translate ({provider}): {user_lang}→{ai_lang}]\n"
+                        f"English translation of user's message:\n---\n{translated}\n---\n"
+                        f"Instructions:\n"
+                        f"1. Process the English translation above as the actual request.\n"
+                        f"2. Start your response with: `> 🌐 Translated: {preview}`\n"
+                        f"3. Then respond fully in {user_lang}."
+                    ),
+                }
+            }
     else:
         log(f"[HOOK] All translation failed, falling back to language instruction.")
+        fallback = (
+            language_instruction
+            if display_mode == "bilingual"
+            else f"[Language setting: Please respond in {user_lang}.]"
+        )
         output = {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
-                "additionalContext": f"[Language setting: Please respond in {user_lang}.]",
+                "additionalContext": fallback,
             }
         }
 

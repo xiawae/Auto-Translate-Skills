@@ -4,6 +4,7 @@
   "ai_language": "English",
   "user_language_code": "zh",
   "ai_language_code": "en",
+  "display_mode": "native",
   "provider": "anthropic",
   "providers": {
     "anthropic": {
