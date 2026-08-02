@@ -34,6 +34,7 @@ Provider:  anthropic ✓ (active)
 Providers:
   ✓ anthropic  [key: ✓]  Claude Haiku, fast and accurate
   ✗ openai     [key: ✗]  OpenAI GPT-4o Mini, cost-effective
+  ✗ gemini     [key: ✗]  Gemini Flash-Lite, fast and low-cost
   ✗ deepl      [key: ✗]  DeepL, best for European languages
   ✗ google     [key: ✗]  Google Cloud Translation
 ```
@@ -49,7 +50,7 @@ Set `enabled` to true/false. Save and confirm.
 List all available providers with their status (current, key configured or not).
 
 ### `/auto-translate provider <name>`
-Switch active provider. Valid names: `anthropic`, `openai`, `deepl`, `google`, `baidu`
+Switch active provider. Valid names: `anthropic`, `openai`, `gemini`, `deepl`, `google`, `baidu`
 - Update `"provider"` field in config
 - Warn if that provider has no API key configured
 - Save and confirm
@@ -92,8 +93,8 @@ Update language settings.
   Portuguese→pt, Russian→ru, Georgian→ka
 - Save and confirm
 - If the user language is Georgian, warn when the active provider is
-  `deepl` or `baidu` (neither supports Georgian; recommend `anthropic`,
-  `openai`, or `google`)
+  `deepl` or `baidu` (neither supports Georgian; recommend `gemini`,
+  `anthropic`, `openai`, or `google`)
 
 ---
 
@@ -111,9 +112,9 @@ Update the `display_mode` field in config.
 ---
 
 ### `/auto-translate model <provider> <model>`
-Update the model used by a provider (applies to anthropic and openai only).
+Update the model used by a provider (applies to anthropic, openai, and gemini only).
 - `$0` = provider name
-- `$1` = model name (e.g. `claude-haiku-4-5-20251001`, `gpt-4o-mini`)
+- `$1` = model name (e.g. `claude-haiku-4-5-20251001`, `gpt-4o-mini`, `gemini-3.5-flash-lite`)
 - Save and confirm
 
 ---
@@ -132,6 +133,7 @@ Update the model used by a provider (applies to anthropic and openai only).
   "providers": {
     "anthropic": { "api_key": "", "model": "claude-haiku-4-5-20251001", "note": "..." },
     "openai":    { "api_key": "", "model": "gpt-4o-mini", "note": "..." },
+    "gemini":    { "api_key": "", "model": "gemini-3.5-flash-lite", "note": "..." },
     "deepl":     { "api_key": "", "note": "..." },
     "google":    { "api_key": "", "note": "..." },
     "baidu":     { "app_id": "", "secret_key": "", "note": "..." }

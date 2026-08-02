@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_SRC="$SCRIPT_DIR/.claude/skills/auto-translate"
 HOOK_CMD="python3 $SKILL_DEST/hook.py"
 DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
+QUESTION_HOOK_CMD="python3 $SKILL_DEST/question_hook.py"
 
 echo "=== Auto-Translate Skill Uninstaller ==="
 echo ""
@@ -35,7 +36,7 @@ with open(settings_path) as f:
 hooks = settings.get("hooks", {})
 changed = False
 
-for event, cmd in [("UserPromptSubmit", "$HOOK_CMD"), ("MessageDisplay", "$DISPLAY_HOOK_CMD")]:
+for event, cmd in [("UserPromptSubmit", "$HOOK_CMD"), ("MessageDisplay", "$DISPLAY_HOOK_CMD"), ("PreToolUse", "$QUESTION_HOOK_CMD")]:
     existing = hooks.get(event, [])
     filtered = [
         e for e in existing

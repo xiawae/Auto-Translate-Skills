@@ -51,6 +51,7 @@ Choose one provider and get a key:
 |----------|-----------|---------|
 | **Baidu** | 1M chars/month | https://fanyi-api.baidu.com → 通用翻译API |
 | **DeepL** | 500,000 chars/month | https://www.deepl.com/pro (select "DeepL API Free") |
+| **Gemini** | Free tier available | https://aistudio.google.com/apikey |
 | **Google** | $300 free credit | https://console.cloud.google.com → Enable "Cloud Translation API" |
 | **OpenAI** | Pay-as-you-go | https://platform.openai.com/api-keys |
 | **Anthropic** | Pay-as-you-go | https://console.anthropic.com/settings/keys |
@@ -68,6 +69,7 @@ Run these commands inside Claude Code after installation:
 /auto-translate key deepl    your-key-here:fx     ← DeepL Free keys end with :fx
 /auto-translate key anthropic sk-ant-xxxxxxxx
 /auto-translate key openai   sk-xxxxxxxx
+/auto-translate key gemini   AIzaxxxxxxxx     ← Gemini API key from Google AI Studio
 /auto-translate key google   AIzaxxxxxxxx
 ```
 
@@ -117,7 +119,7 @@ Run these commands inside Claude Code after installation:
 
 > **Note:** Latin-script languages (French, German, Spanish, etc.) share the same alphabet as English, so the hook cannot automatically detect them. Users of these languages can communicate with Claude in English directly.
 
-> **Georgian:** DeepL and Baidu do not support Georgian. Use `anthropic`, `openai`, or `google` as the provider (`/auto-translate provider google`).
+> **Georgian:** DeepL and Baidu do not support Georgian. Use `gemini`, `anthropic`, `openai`, or `google` as the provider (`/auto-translate provider gemini`).
 
 ## Troubleshooting
 
@@ -132,6 +134,7 @@ Run these commands inside Claude Code after installation:
 **API key not working**
 → DeepL Free keys must end with `:fx`
 → Google keys must have "Cloud Translation API" enabled in your project
+→ Gemini keys come from Google AI Studio (https://aistudio.google.com/apikey), not the Cloud Console
 → Try setting the key via environment variable instead: `export ANTHROPIC_API_KEY=...` in `~/.zshrc`
 
 **Want to reset everything**

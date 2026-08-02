@@ -37,6 +37,7 @@ fi
 # 4. Register hooks in ~/.claude/settings.json
 HOOK_CMD="python3 $SKILL_DEST/hook.py"
 DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
+QUESTION_HOOK_CMD="python3 $SKILL_DEST/question_hook.py"
 
 python3 - <<EOF
 import json, os, sys
@@ -76,6 +77,13 @@ register("MessageDisplay", {
     "hooks": [{"type": "command", "command": "$DISPLAY_HOOK_CMD", "timeout": 30}]
 }, "$DISPLAY_HOOK_CMD")
 
+# PreToolUse on AskUserQuestion: translate question text and options
+# (bilingual mode), since tool input bypasses the MessageDisplay hook.
+register("PreToolUse", {
+    "matcher": "AskUserQuestion",
+    "hooks": [{"type": "command", "command": "$QUESTION_HOOK_CMD", "timeout": 30}]
+}, "$QUESTION_HOOK_CMD")
+
 with open(settings_path, "w") as f:
     json.dump(settings, f, indent=2)
     f.write("\n")
@@ -91,4 +99,4 @@ echo "     e.g.: /auto-translate key anthropic sk-ant-xxxxxx"
 echo "     e.g.: /auto-translate key deepl xxxxxxxx:fx"
 echo "  3. Run: /auto-translate  (to verify settings)"
 echo ""
-echo "Supported providers: anthropic | openai | deepl | google"
+echo "Supported providers: anthropic | openai | gemini | deepl | google | baidu"

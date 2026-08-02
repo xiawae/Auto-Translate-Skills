@@ -39,6 +39,7 @@ chmod +x install.sh
 |--------|---------|---------|
 | **百度翻译** | 每月 100 万字符 | https://fanyi-api.baidu.com → 通用翻译API |
 | **DeepL** | 每月 50 万字符 | https://www.deepl.com/pro （选 "DeepL API Free"） |
+| **Gemini** | 有免费额度 | https://aistudio.google.com/apikey |
 | **Google 翻译** | $300 免费额度 | https://console.cloud.google.com → 启用 "Cloud Translation API" |
 | **OpenAI** | 按量计费 | https://platform.openai.com/api-keys |
 | **Anthropic** | 按量计费 | https://console.anthropic.com/settings/keys |
@@ -89,6 +90,7 @@ chmod +x install.sh
 /auto-translate key deepl     你的key:fx
 /auto-translate key anthropic sk-ant-xxxxxxxx
 /auto-translate key openai    sk-xxxxxxxx
+/auto-translate key gemini    AIzaxxxxxxxx     ← Google AI Studio 的 Gemini API Key
 /auto-translate key google    AIzaxxxxxxxx
 ```
 
@@ -130,7 +132,7 @@ Auto-Translate 状态
 | `/auto-translate provider <名称>` | 切换提供商 |
 | `/auto-translate key <提供商> <key>` | 设置 API Key |
 | `/auto-translate lang <用户语言> <AI语言>` | 修改语言设置 |
-| `/auto-translate model <提供商> <模型>` | 修改模型（anthropic/openai） |
+| `/auto-translate model <提供商> <模型>` | 修改模型（anthropic/openai/gemini） |
 
 ### 切换语言示例
 
@@ -181,6 +183,7 @@ cat ~/.claude/settings.json
 export ANTHROPIC_API_KEY="sk-ant-xxx"
 export DEEPL_API_KEY="xxx:fx"
 export OPENAI_API_KEY="sk-xxx"
+export GEMINI_API_KEY="AIzaxxx"
 export GOOGLE_TRANSLATE_API_KEY="AIzaxxx"
 ```
 

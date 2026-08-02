@@ -17,6 +17,11 @@
       "model": "gpt-4o-mini",
       "note": "OpenAI GPT-4o Mini, cost-effective"
     },
+    "gemini": {
+      "api_key": "",
+      "model": "gemini-3.5-flash-lite",
+      "note": "Gemini Flash-Lite, fast and low-cost, free tier available"
+    },
     "deepl": {
       "api_key": "",
       "note": "DeepL, best for European languages, free tier available"

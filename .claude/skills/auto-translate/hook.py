@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
 Auto-translate hook for Claude Code.
-Supports multiple translation providers: anthropic, openai, deepl, google, baidu.
+Supports multiple translation providers: anthropic, openai, gemini, deepl, google, baidu.
 """
 
 import sys
 import json
 import os
 import urllib.request
+import urllib.error
 import urllib.parse
 import re
 import hashlib
@@ -40,6 +41,7 @@ def get_api_key(config, provider):
     env_map = {
         "anthropic": "ANTHROPIC_API_KEY",
         "openai": "OPENAI_API_KEY",
+        "gemini": "GEMINI_API_KEY",
         "deepl": "DEEPL_API_KEY",
         "google": "GOOGLE_TRANSLATE_API_KEY",
     }
@@ -113,6 +115,54 @@ def translate_openai(text, source_lang, target_lang, config):
         with urllib.request.urlopen(req, timeout=15) as resp:
             result = json.loads(resp.read())
             return result["choices"][0]["message"]["content"].strip(), None
+    except Exception as e:
+        return None, str(e)
+
+
+def translate_gemini(text, source_lang, target_lang, config):
+    api_key = get_api_key(config, "gemini")
+    if not api_key:
+        return None, "No Gemini API key configured"
+
+    model = config.get("providers", {}).get("gemini", {}).get(
+        "model", "gemini-3.5-flash-lite"
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "text": (
+                            f"Translate the following text from {source_lang} to {target_lang}. "
+                            f"Return ONLY the translated text, no explanations:\n\n{text}"
+                        )
+                    }
+                ]
+            }
+        ],
+    }
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps(payload).encode(),
+        headers={
+            "x-goog-api-key": api_key,
+            "content-type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            result = json.loads(resp.read())
+            parts = result["candidates"][0]["content"]["parts"]
+            text_out = "".join(p.get("text", "") for p in parts).strip()
+            if not text_out:
+                return None, "Gemini returned an empty response"
+            return text_out, None
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read()).get("error", {}).get("message", "")
+        except Exception:
+            detail = ""
+        return None, f"{e}: {detail}" if detail else str(e)
     except Exception as e:
         return None, str(e)
 
@@ -246,6 +296,7 @@ def translate_baidu(text, source_lang, target_lang, config):
 PROVIDERS = {
     "anthropic": translate_anthropic,
     "openai": translate_openai,
+    "gemini": translate_gemini,
     "deepl": translate_deepl,
     "google": translate_google,
     "baidu": translate_baidu,
@@ -322,7 +373,9 @@ def main():
     if display_mode == "bilingual":
         language_instruction = (
             f"[Language setting: Please always respond in {ai_lang}. "
-            f"Your response will be translated to {user_lang} automatically.]"
+            f"Your response will be translated to {user_lang} automatically. "
+            f"When asking the user questions via the AskUserQuestion tool, "
+            f"write the question and all options in {user_lang}.]"
         )
     else:
         language_instruction = f"[Language setting: Please always respond in {user_lang}.]"
