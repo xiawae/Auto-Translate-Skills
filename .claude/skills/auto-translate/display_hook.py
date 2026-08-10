@@ -17,7 +17,7 @@ import tempfile
 SKILL_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SKILL_DIR)
 
-from hook import translate, load_config, log  # noqa: E402
+from hook import translate_with_plain, load_config, log  # noqa: E402
 
 
 def state_path(session_id):
@@ -76,13 +76,18 @@ def main():
     user_lang = config.get("user_language", "Chinese")
     ai_lang = config.get("ai_language", "English")
 
-    translated, error = translate(full_text, ai_lang, user_lang, config)
+    translated, plain, error = translate_with_plain(full_text, ai_lang, user_lang, config)
     if not translated:
         log(f"[DISPLAY] Translation failed, showing original: {error}")
         sys.exit(0)
 
     log(f"[DISPLAY] Translated message {message_id}: {repr(translated[:60])}")
     display = f"{delta}\n\n---\n🌐 {user_lang}:\n{translated}\n"
+
+    if plain:
+        log(f"[DISPLAY] Plain language {message_id}: {repr(plain[:60])}")
+        plain_label = "მარტივი ენა" if user_lang == "Georgian" else "plain language"
+        display += f"\n---\n💡 {user_lang} ({plain_label}):\n{plain}\n"
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "MessageDisplay",

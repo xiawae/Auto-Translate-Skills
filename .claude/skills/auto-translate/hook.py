@@ -48,123 +48,151 @@ def get_api_key(config, provider):
     return os.environ.get(env_map.get(provider, ""), "")
 
 
-def translate_anthropic(text, source_lang, target_lang, config):
-    api_key = get_api_key(config, "anthropic")
-    if not api_key:
-        return None, "No Anthropic API key configured"
+def get_timeout(config, provider):
+    """Request timeout in seconds: per-provider first, then global, then default.
 
-    model = config.get("providers", {}).get("anthropic", {}).get(
-        "model", "claude-haiku-4-5-20251001"
+    Slow models (e.g. Gemini Pro) can be given a longer per-provider timeout
+    in config without affecting the others.
+    """
+    provider_cfg = config.get("providers", {}).get(provider, {})
+    if provider_cfg.get("timeout") is not None:
+        return provider_cfg["timeout"]
+    if config.get("timeout") is not None:
+        return config["timeout"]
+    return 15
+
+
+def translation_system_prompt(source_lang, target_lang):
+    return (
+        f"You are a translator for software developers. "
+        f"Translate from {source_lang} to {target_lang} using precise technical terminology. "
+        f"Return ONLY the translated text, no explanations."
     )
-    payload = {
-        "model": model,
-        "max_tokens": 2048,
-        "messages": [
-            {
-                "role": "user",
-                "content": (
-                    f"Translate the following text from {source_lang} to {target_lang}. "
-                    f"Return ONLY the translated text, no explanations:\n\n{text}"
-                ),
-            }
-        ],
-    }
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=json.dumps(payload).encode(),
-        headers={
-            "x-api-key": api_key,
-            "content-type": "application/json",
-            "anthropic-version": "2023-06-01",
-        },
+
+
+# Providers backed by a general-purpose LLM. These support both translation
+# and plain-language simplification via free-form instruction prompts.
+LLM_PROVIDERS = ("anthropic", "openai", "gemini")
+
+DEFAULT_MODELS = {
+    "anthropic": "claude-haiku-4-5-20251001",
+    "openai": "gpt-4o-mini",
+    "gemini": "gemini-3.5-flash-lite",
+}
+
+
+def llm_instruct(instruction, text, config, provider):
+    """Run a single instruction + text prompt against an LLM provider.
+
+    Shared by translation and plain-language simplification so both features
+    honor the same model, API key, and timeout configuration.
+    """
+    api_key = get_api_key(config, provider)
+    if not api_key:
+        return None, f"No {provider} API key configured"
+
+    provider_cfg = config.get("providers", {}).get(provider, {})
+    model = provider_cfg.get("model", DEFAULT_MODELS.get(provider, ""))
+    timeout = get_timeout(config, provider)
+
+    if provider == "anthropic":
+        payload = {
+            "model": model,
+            "max_tokens": 2048,
+            "messages": [
+                {"role": "user", "content": f"{instruction}\n\n{text}"}
+            ],
+        }
+        req = urllib.request.Request(
+            "https://api.anthropic.com/v1/messages",
+            data=json.dumps(payload).encode(),
+            headers={
+                "x-api-key": api_key,
+                "content-type": "application/json",
+                "anthropic-version": "2023-06-01",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                result = json.loads(resp.read())
+                return result["content"][0]["text"].strip(), None
+        except Exception as e:
+            return None, str(e)
+
+    if provider == "openai":
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": text},
+            ],
+            "max_tokens": 2048,
+        }
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            data=json.dumps(payload).encode(),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "content-type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                result = json.loads(resp.read())
+                return result["choices"][0]["message"]["content"].strip(), None
+        except Exception as e:
+            return None, str(e)
+
+    if provider == "gemini":
+        payload = {
+            "contents": [
+                {"parts": [{"text": f"{instruction}\n\n{text}"}]}
+            ],
+        }
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=json.dumps(payload).encode(),
+            headers={
+                "x-goog-api-key": api_key,
+                "content-type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                result = json.loads(resp.read())
+                parts = result["candidates"][0]["content"]["parts"]
+                text_out = "".join(p.get("text", "") for p in parts).strip()
+                if not text_out:
+                    return None, "Gemini returned an empty response"
+                return text_out, None
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read()).get("error", {}).get("message", "")
+            except Exception:
+                detail = ""
+            return None, f"{e}: {detail}" if detail else str(e)
+        except Exception as e:
+            return None, str(e)
+
+    return None, f"Provider {provider} does not support instruction prompts"
+
+
+def translate_anthropic(text, source_lang, target_lang, config):
+    return llm_instruct(
+        translation_system_prompt(source_lang, target_lang), text, config, "anthropic"
     )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            result = json.loads(resp.read())
-            return result["content"][0]["text"].strip(), None
-    except Exception as e:
-        return None, str(e)
 
 
 def translate_openai(text, source_lang, target_lang, config):
-    api_key = get_api_key(config, "openai")
-    if not api_key:
-        return None, "No OpenAI API key configured"
-
-    model = config.get("providers", {}).get("openai", {}).get("model", "gpt-4o-mini")
-    payload = {
-        "model": model,
-        "messages": [
-            {
-                "role": "system",
-                "content": f"You are a translator. Translate text from {source_lang} to {target_lang}. Return only the translated text.",
-            },
-            {"role": "user", "content": text},
-        ],
-        "max_tokens": 2048,
-    }
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(payload).encode(),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "content-type": "application/json",
-        },
+    return llm_instruct(
+        translation_system_prompt(source_lang, target_lang), text, config, "openai"
     )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            result = json.loads(resp.read())
-            return result["choices"][0]["message"]["content"].strip(), None
-    except Exception as e:
-        return None, str(e)
 
 
 def translate_gemini(text, source_lang, target_lang, config):
-    api_key = get_api_key(config, "gemini")
-    if not api_key:
-        return None, "No Gemini API key configured"
-
-    model = config.get("providers", {}).get("gemini", {}).get(
-        "model", "gemini-3.5-flash-lite"
+    return llm_instruct(
+        translation_system_prompt(source_lang, target_lang), text, config, "gemini"
     )
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {
-                        "text": (
-                            f"Translate the following text from {source_lang} to {target_lang}. "
-                            f"Return ONLY the translated text, no explanations:\n\n{text}"
-                        )
-                    }
-                ]
-            }
-        ],
-    }
-    req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        data=json.dumps(payload).encode(),
-        headers={
-            "x-goog-api-key": api_key,
-            "content-type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            result = json.loads(resp.read())
-            parts = result["candidates"][0]["content"]["parts"]
-            text_out = "".join(p.get("text", "") for p in parts).strip()
-            if not text_out:
-                return None, "Gemini returned an empty response"
-            return text_out, None
-    except urllib.error.HTTPError as e:
-        try:
-            detail = json.loads(e.read()).get("error", {}).get("message", "")
-        except Exception:
-            detail = ""
-        return None, f"{e}: {detail}" if detail else str(e)
-    except Exception as e:
-        return None, str(e)
 
 
 def translate_deepl(text, source_lang, target_lang, config):
@@ -209,7 +237,7 @@ def translate_deepl(text, source_lang, target_lang, config):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=get_timeout(config, "deepl")) as resp:
             result = json.loads(resp.read())
             return result["translations"][0]["text"].strip(), None
     except Exception as e:
@@ -243,7 +271,7 @@ def translate_google(text, source_lang, target_lang, config):
     url = f"https://translation.googleapis.com/language/translate/v2?{params}"
     req = urllib.request.Request(url)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=get_timeout(config, "google")) as resp:
             result = json.loads(resp.read())
             return result["data"]["translations"][0]["translatedText"].strip(), None
     except Exception as e:
@@ -284,7 +312,7 @@ def translate_baidu(text, source_lang, target_lang, config):
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=get_timeout(config, "baidu")) as resp:
             result = json.loads(resp.read())
             if "error_code" in result:
                 return None, f"Baidu error {result['error_code']}: {result.get('error_msg', '')}"
@@ -313,6 +341,52 @@ def translate(text, source_lang, target_lang, config):
     if error:
         log(f"[HOOK] Provider error ({provider}): {error}")
     return result, error
+
+
+TRANSLATION_MARKER = "===TRANSLATION==="
+PLAIN_MARKER = "===PLAIN==="
+
+
+def translate_with_plain(text, source_lang, target_lang, config):
+    """Return (translation, plain_language_version, error) in a single request.
+
+    Asking for both sections in one call matters: two sequential calls double
+    the latency, which overruns the MessageDisplay hook timeout on slow models
+    like Gemini Pro, killing the hook before it can print anything.
+
+    plain is None for providers that are not LLM-backed (deepl, google, baidu),
+    or if the response came back without the expected marker.
+    """
+    provider = config.get("provider", "anthropic")
+    if provider not in LLM_PROVIDERS:
+        translated, error = translate(text, source_lang, target_lang, config)
+        return translated, None, error
+
+    instruction = (
+        f"You are helping a {target_lang}-speaking software developer read a "
+        f"message written in {source_lang}. Output exactly two sections, "
+        f"separated by the exact marker lines shown, and nothing else:\n"
+        f"{TRANSLATION_MARKER}\n"
+        f"A faithful, precise translation of the message into {target_lang}, "
+        f"using correct technical terminology. Keep code, commands, file names, "
+        f"and identifiers unchanged.\n"
+        f"{PLAIN_MARKER}\n"
+        f"A short, clear explanation of the same message in plain {target_lang} "
+        f"that a non-technical reader can easily understand. Avoid jargon, but "
+        f"still keep code, commands, and file names unchanged."
+    )
+    raw, error = llm_instruct(instruction, text, config, provider)
+    if error:
+        log(f"[HOOK] Combined translate error ({provider}): {error}")
+        return None, None, error
+
+    body = raw.split(TRANSLATION_MARKER, 1)[-1]
+    if PLAIN_MARKER in body:
+        translated, plain = body.split(PLAIN_MARKER, 1)
+        return translated.strip(), plain.strip() or None, None
+
+    log("[HOOK] Combined response missing plain-language marker")
+    return body.strip(), None, None
 
 
 def contains_cjk(text):

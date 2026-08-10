@@ -106,7 +106,10 @@ Update the `display_mode` field in config.
 - `native`: Claude responds directly in the user language (default)
 - `bilingual`: Claude responds in the AI language (English); the MessageDisplay
   hook then appends a translation in the user language below the response,
-  so both languages are shown
+  so both languages are shown. When the active provider is an LLM
+  (`anthropic`, `openai`, `gemini`), it also appends a plain-language
+  ("simplified") version below the direct translation so the response is
+  easier to understand
 - Save and confirm
 
 ---
@@ -114,8 +117,21 @@ Update the `display_mode` field in config.
 ### `/auto-translate model <provider> <model>`
 Update the model used by a provider (applies to anthropic, openai, and gemini only).
 - `$0` = provider name
-- `$1` = model name (e.g. `claude-haiku-4-5-20251001`, `gpt-4o-mini`, `gemini-3.5-flash-lite`)
+- `$1` = model name (e.g. `claude-haiku-4-5-20251001`, `gpt-4o-mini`, `gemini-3.1-pro-preview`)
 - Save and confirm
+
+---
+
+### `/auto-translate timeout <seconds>` / `/auto-translate timeout <provider> <seconds>`
+Set the request timeout (in seconds) used for translation API calls.
+- With one argument: update the top-level `"timeout"` (applies to all providers
+  unless overridden).
+- With two arguments: update `providers.<provider>.timeout` (overrides the
+  global value for that provider only).
+- Resolution order per request: `providers.<provider>.timeout` → top-level
+  `timeout` → built-in default (15s).
+- Larger/slower models such as `gemini-3.1-pro-preview` benefit from a higher value
+  (e.g. 120). Save and confirm.
 
 ---
 
@@ -130,15 +146,21 @@ Update the model used by a provider (applies to anthropic, openai, and gemini on
   "ai_language_code": "en",
   "display_mode": "native",
   "provider": "anthropic",
+  "timeout": 15,
   "providers": {
     "anthropic": { "api_key": "", "model": "claude-haiku-4-5-20251001", "note": "..." },
     "openai":    { "api_key": "", "model": "gpt-4o-mini", "note": "..." },
-    "gemini":    { "api_key": "", "model": "gemini-3.5-flash-lite", "note": "..." },
+    "gemini":    { "api_key": "", "model": "gemini-3.1-pro-preview", "timeout": 120, "note": "..." },
     "deepl":     { "api_key": "", "note": "..." },
     "google":    { "api_key": "", "note": "..." },
     "baidu":     { "app_id": "", "secret_key": "", "note": "..." }
   }
 }
 ```
+
+- `timeout` (optional): request timeout in seconds. May be set at the top level
+  (applies to all providers) and/or per provider under
+  `providers.<provider>.timeout` (overrides the global value). Defaults to 15s
+  if unset.
 
 Always pretty-print JSON with 2-space indentation when writing the config file.
