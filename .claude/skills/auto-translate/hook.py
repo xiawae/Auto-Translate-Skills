@@ -373,9 +373,7 @@ def main():
     if display_mode == "bilingual":
         language_instruction = (
             f"[Language setting: Please always respond in {ai_lang}. "
-            f"Your response will be translated to {user_lang} automatically. "
-            f"When asking the user questions via the AskUserQuestion tool, "
-            f"write the question and all options in {user_lang}.]"
+            f"Your response will be translated to {user_lang} automatically.]"
         )
     else:
         language_instruction = f"[Language setting: Please always respond in {user_lang}.]"
