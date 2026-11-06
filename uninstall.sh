@@ -6,9 +6,9 @@ SKILL_DEST="$HOME/.claude/skills/auto-translate"
 SETTINGS="$HOME/.claude/settings.json"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_SRC="$SCRIPT_DIR/.claude/skills/auto-translate"
-HOOK_CMD="python3 $SKILL_DEST/hook.py"
-DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
-QUESTION_HOOK_CMD="python3 $SKILL_DEST/question_hook.py"
+HOOK_SCRIPT="$SKILL_DEST/hook.py"
+DISPLAY_HOOK_SCRIPT="$SKILL_DEST/display_hook.py"
+QUESTION_HOOK_SCRIPT="$SKILL_DEST/question_hook.py"
 
 echo "=== Auto-Translate Skill Uninstaller ==="
 echo ""
@@ -36,13 +36,27 @@ with open(settings_path) as f:
 hooks = settings.get("hooks", {})
 changed = False
 
-for event, cmd in [("UserPromptSubmit", "$HOOK_CMD"), ("MessageDisplay", "$DISPLAY_HOOK_CMD"), ("PreToolUse", "$QUESTION_HOOK_CMD")]:
+def references_script(command, script):
+    # Matches the plain command and the "|| exit 0" form claude doctor writes.
+    return script in (command or "").split()
+
+for event, script in [("UserPromptSubmit", "$HOOK_SCRIPT"), ("MessageDisplay", "$DISPLAY_HOOK_SCRIPT"), ("PreToolUse", "$QUESTION_HOOK_SCRIPT")]:
     existing = hooks.get(event, [])
-    filtered = [
-        e for e in existing
-        if not any(h.get("command") == cmd for h in e.get("hooks", []))
-    ]
-    if len(filtered) < len(existing):
+    filtered = []
+    removed = False
+    for group in existing:
+        kept = [
+            h for h in group.get("hooks", [])
+            if not references_script(h.get("command", ""), script)
+        ]
+        if len(kept) != len(group.get("hooks", [])):
+            removed = True
+            if kept:
+                group["hooks"] = kept
+                filtered.append(group)
+        else:
+            filtered.append(group)
+    if removed:
         hooks[event] = filtered
         if not filtered:
             del hooks[event]

@@ -35,16 +35,18 @@ else
 fi
 
 # 4. Register hooks in ~/.claude/settings.json
-HOOK_CMD="python3 $SKILL_DEST/hook.py"
-DISPLAY_HOOK_CMD="python3 $SKILL_DEST/display_hook.py"
-QUESTION_HOOK_CMD="python3 $SKILL_DEST/question_hook.py"
+# claude doctor appends "|| exit 0" so a crashing hook does not fail the turn.
+# Match by script path: a command that already ends with "|| exit 0" is the
+# same hook, and a second install must not add another copy.
+HOOK_SCRIPT="$SKILL_DEST/hook.py"
+DISPLAY_HOOK_SCRIPT="$SKILL_DEST/display_hook.py"
+QUESTION_HOOK_SCRIPT="$SKILL_DEST/question_hook.py"
 
 python3 - <<EOF
-import json, os, sys
+import json, os
 
 settings_path = os.path.expanduser("$SETTINGS")
 
-# Load existing settings
 if os.path.exists(settings_path):
     with open(settings_path) as f:
         settings = json.load(f)
@@ -52,41 +54,59 @@ else:
     settings = {}
 
 hooks = settings.setdefault("hooks", {})
+changed = False
 
-def register(event, entry, cmd):
+def references_script(command, script):
+    return script in (command or "").split()
+
+def register(event, entry, script):
+    global changed
+    if not os.path.isfile(script):
+        print(f"  {event} script not found, skipped: {script}")
+        return
     existing = hooks.setdefault(event, [])
-    already_registered = any(
-        any(h.get("command") == cmd for h in e.get("hooks", []))
-        for e in existing
-    )
-    if not already_registered:
-        existing.append(entry)
-        print(f"✓ {event} hook registered in settings.json")
-    else:
-        print(f"✓ {event} hook already registered (skipped)")
+    command = f"python3 {script} || exit 0"
+    entry["hooks"][0]["command"] = command
+    for group in existing:
+        for hook in group.get("hooks", []):
+            if not references_script(hook.get("command", ""), script):
+                continue
+            if hook.get("command") != command:
+                hook["command"] = command
+                changed = True
+                print(f"✓ {event} hook updated with '|| exit 0' (no duplicate added)")
+            else:
+                print(f"✓ {event} hook already registered (skipped)")
+            return
+    existing.append(entry)
+    changed = True
+    print(f"✓ {event} hook registered in settings.json")
 
 # UserPromptSubmit: translate user input
 register("UserPromptSubmit", {
     "matcher": "",
-    "hooks": [{"type": "command", "command": "$HOOK_CMD"}]
-}, "$HOOK_CMD")
+    "hooks": [{"type": "command", "command": ""}],
+}, "$HOOK_SCRIPT")
 
 # MessageDisplay: bilingual back-translation of responses.
 # Default timeout for this event is 10s; translation API calls need more.
+# An existing timeout (for example 120) is left as-is.
 register("MessageDisplay", {
-    "hooks": [{"type": "command", "command": "$DISPLAY_HOOK_CMD", "timeout": 30}]
-}, "$DISPLAY_HOOK_CMD")
+    "hooks": [{"type": "command", "command": "", "timeout": 30}],
+}, "$DISPLAY_HOOK_SCRIPT")
 
-# PreToolUse on AskUserQuestion: translate question text and options
-# (bilingual mode), since tool input bypasses the MessageDisplay hook.
+# PreToolUse on AskUserQuestion, only when question_hook.py is present.
 register("PreToolUse", {
     "matcher": "AskUserQuestion",
-    "hooks": [{"type": "command", "command": "$QUESTION_HOOK_CMD", "timeout": 30}]
-}, "$QUESTION_HOOK_CMD")
+    "hooks": [{"type": "command", "command": "", "timeout": 30}],
+}, "$QUESTION_HOOK_SCRIPT")
 
-with open(settings_path, "w") as f:
-    json.dump(settings, f, indent=2)
-    f.write("\n")
+if changed:
+    with open(settings_path, "w") as f:
+        json.dump(settings, f, indent=2)
+        f.write("\n")
+else:
+    print("✓ settings.json unchanged")
 EOF
 
 echo ""
